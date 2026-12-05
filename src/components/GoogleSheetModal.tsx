@@ -263,21 +263,54 @@ export const GoogleSheetModal: React.FC<GoogleSheetModalProps> = ({
         {spreadsheetId ? (
           <div
             style={{
-              background: '#f0fdf4',
-              border: '1px solid #86efac',
+              background: accessToken ? '#f0fdf4' : '#fffbeb',
+              border: accessToken ? '1px solid #86efac' : '1px solid #fcd34d',
               borderRadius: '8px',
               padding: '12px',
               marginBottom: '14px',
               fontSize: '13px',
             }}
           >
-            <div style={{ fontWeight: 700, color: '#166534', marginBottom: '4px' }}>
-              Connected Sheet: {spreadsheetTitle || spreadsheetId}
+            <div
+              style={{
+                fontWeight: 700,
+                color: accessToken ? '#166534' : '#92400e',
+                marginBottom: '4px',
+              }}
+            >
+              {accessToken ? 'Auto-Sync Active: ' : 'Sheet Linked (Authorization Needed): '}
+              {spreadsheetTitle || spreadsheetId}
             </div>
             <div style={{ fontSize: '12px', color: '#334155', marginBottom: '8px' }}>
-              Auto-Save is active for Invoice Data, Customer Invoices, and all 8 Reports tabs.
+              {accessToken
+                ? 'Auto-Save is active for Invoice Data, Customer Invoices, and all 8 Reports tabs.'
+                : 'Sign in with Google above to activate live Auto-Save to this Google Sheet in this browser session.'}
             </div>
             <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+              {accessToken ? (
+                <button
+                  type="button"
+                  className="btn btn-info"
+                  disabled={busy}
+                  onClick={async () => {
+                    setBusy(true);
+                    setErrorText('');
+                    try {
+                      await syncAllDataAndReportsToSheet(accessToken, spreadsheetId, rows);
+                      onConnected(spreadsheetId, spreadsheetTitle, undefined, currentVersion);
+                      onToast('Synced all Invoice Data & 8 Reports to Google Sheet!');
+                    } catch (err) {
+                      setErrorText(
+                        err instanceof Error ? err.message : 'Failed to sync Google Sheet.'
+                      );
+                    } finally {
+                      setBusy(false);
+                    }
+                  }}
+                >
+                  {busy ? 'Syncing...' : 'Sync Now'}
+                </button>
+              ) : null}
               <a
                 href={`https://docs.google.com/spreadsheets/d/${encodeURIComponent(spreadsheetId)}/edit`}
                 target="_blank"

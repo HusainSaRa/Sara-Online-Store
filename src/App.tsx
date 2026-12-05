@@ -22,15 +22,18 @@ export default function App() {
   const [activeTab, setActiveTab] = useState<MainTabKey>('data');
   const [toastMsg, setToastMsg] = useState('');
   const [sheetModalOpen, setSheetModalOpen] = useState(false);
+  const [authorizingSheets, setAuthorizingSheets] = useState(false);
 
   const toastTimerRef = useRef<number | null>(null);
   const sheetSyncTimerRef = useRef<number | null>(null);
   const isSyncingSheetRef = useRef(false);
+  const resyncQueuedRef = useRef(false);
+  const lastAuthNoticeRef = useRef(0);
 
   const showToast = useCallback((msg: string) => {
     setToastMsg(msg);
     if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
-    toastTimerRef.current = window.setTimeout(() => setToastMsg(''), 3200);
+    toastTimerRef.current = window.setTimeout(() => setToastMsg(''), 3500);
   }, []);
 
   useEffect(() => {
@@ -45,19 +48,6 @@ export default function App() {
     return () => unsub();
   }, []);
 
-  const handleGoogleAuthorizeForSheets = useCallback(async (): Promise<string | null> => {
-    try {
-      const result = await googleSignIn();
-      if (result) {
-        setGoogleAccessToken(result.accessToken);
-        return result.accessToken;
-      }
-    } catch (err) {
-      showToast(err instanceof Error ? err.message : 'Google authorization failed.');
-    }
-    return null;
-  }, [showToast]);
-
   const {
     state,
     insertRow,
@@ -70,25 +60,41 @@ export default function App() {
     markSheetSynced,
   } = useLiveWorkspace(sessionToken, showToast);
 
-  // Automatic background Google Sheets save whenever workspace state changes
-  useEffect(() => {
-    if (!sessionToken) return;
-    if (!state.spreadsheetId) return;
-    const token = googleAccessToken || getAccessToken();
-    if (!token) return;
-    if (state.version === 0 || state.version <= state.lastSheetSyncedVersion) return;
+  const latestSyncRef = useRef({
+    sessionToken,
+    googleAccessToken,
+    spreadsheetId: state.spreadsheetId,
+    version: state.version,
+    lastSheetSyncedVersion: state.lastSheetSyncedVersion,
+    rows: state.rows,
+  });
+  latestSyncRef.current = {
+    sessionToken,
+    googleAccessToken,
+    spreadsheetId: state.spreadsheetId,
+    version: state.version,
+    lastSheetSyncedVersion: state.lastSheetSyncedVersion,
+    rows: state.rows,
+  };
 
-    if (sheetSyncTimerRef.current) {
-      window.clearTimeout(sheetSyncTimerRef.current);
-    }
+  const executeSheetSync = useCallback(
+    async (overrideToken?: string, force = false) => {
+      const snap = latestSyncRef.current;
+      const token = overrideToken || snap.googleAccessToken || getAccessToken();
+      if (!snap.sessionToken || !snap.spreadsheetId || !token) return;
+      if (!force && (snap.version === 0 || snap.version <= snap.lastSheetSyncedVersion)) return;
 
-    const targetVersion = state.version;
-    const targetSheetId = state.spreadsheetId;
-    const snapshotRows = state.rows;
+      if (isSyncingSheetRef.current) {
+        resyncQueuedRef.current = true;
+        return;
+      }
 
-    sheetSyncTimerRef.current = window.setTimeout(async () => {
-      if (isSyncingSheetRef.current) return;
       isSyncingSheetRef.current = true;
+      resyncQueuedRef.current = false;
+      const targetVersion = snap.version;
+      const targetSheetId = snap.spreadsheetId;
+      const snapshotRows = snap.rows;
+
       try {
         await syncAllDataAndReportsToSheet(token, targetSheetId, snapshotRows);
         markSheetSynced(targetVersion);
@@ -96,14 +102,79 @@ export default function App() {
         if (err instanceof GoogleSheetsAuthError) {
           clearAccessToken();
           setGoogleAccessToken(null);
-          showToast('Google Sheets session expired. Click Google Sheet to re-authorize.');
+          showToast('Google Sheets session expired. Click Authorize Google Sheet to reconnect.');
         } else {
+          const msg = err instanceof Error ? err.message : 'Unable to sync to Google Sheets.';
           console.error('Google Sheets auto-save error:', err);
+          showToast(`Google Sheet sync error: ${msg}`);
         }
       } finally {
         isSyncingSheetRef.current = false;
+        const latest = latestSyncRef.current;
+        if (
+          resyncQueuedRef.current ||
+          (latest.spreadsheetId &&
+            (overrideToken || latest.googleAccessToken || getAccessToken()) &&
+            latest.version > Math.max(latest.lastSheetSyncedVersion, targetVersion))
+        ) {
+          resyncQueuedRef.current = false;
+          if (sheetSyncTimerRef.current) window.clearTimeout(sheetSyncTimerRef.current);
+          sheetSyncTimerRef.current = window.setTimeout(() => {
+            void executeSheetSync();
+          }, 700);
+        }
       }
-    }, 1200);
+    },
+    [markSheetSynced, showToast]
+  );
+
+  const handleGoogleAuthorizeForSheets = useCallback(
+    async (syncNow = false): Promise<string | null> => {
+      setAuthorizingSheets(true);
+      try {
+        const result = await googleSignIn();
+        if (result) {
+          setGoogleAccessToken(result.accessToken);
+          if (syncNow && latestSyncRef.current.spreadsheetId) {
+            showToast('Google Sheet authorized! Syncing latest data...');
+            void executeSheetSync(result.accessToken, true);
+          }
+          return result.accessToken;
+        }
+      } catch (err) {
+        showToast(err instanceof Error ? err.message : 'Google authorization failed.');
+      } finally {
+        setAuthorizingSheets(false);
+      }
+      return null;
+    },
+    [executeSheetSync, showToast]
+  );
+
+  // Automatic background Google Sheets save whenever workspace state changes
+  useEffect(() => {
+    if (!sessionToken || !state.spreadsheetId) return;
+    if (state.version === 0 || state.version <= state.lastSheetSyncedVersion) return;
+
+    const token = googleAccessToken || getAccessToken();
+    if (!token) {
+      const now = Date.now();
+      if (now - lastAuthNoticeRef.current > 8000) {
+        lastAuthNoticeRef.current = now;
+        showToast(
+          'Saved in app. Click "Authorize & Sync Now" to push changes to your Google Sheet.'
+        );
+      }
+      return;
+    }
+
+    if (sheetSyncTimerRef.current) {
+      window.clearTimeout(sheetSyncTimerRef.current);
+    }
+
+    sheetSyncTimerRef.current = window.setTimeout(() => {
+      void executeSheetSync();
+    }, 900);
 
     return () => {
       if (sheetSyncTimerRef.current) {
@@ -116,8 +187,7 @@ export default function App() {
     state.spreadsheetId,
     state.version,
     state.lastSheetSyncedVersion,
-    state.rows,
-    markSheetSynced,
+    executeSheetSync,
     showToast,
   ]);
 
@@ -136,6 +206,8 @@ export default function App() {
       />
     );
   }
+
+  const sheetNeedsAuth = Boolean(state.spreadsheetId && !googleAccessToken);
 
   return (
     <div className="app-shell">
@@ -170,16 +242,57 @@ export default function App() {
           </button>
           <button
             type="button"
-            className={`nav-btn sheets-btn ${state.spreadsheetId ? '' : 'needs-setup'}`}
+            className={`nav-btn sheets-btn ${
+              !state.spreadsheetId || sheetNeedsAuth ? 'needs-setup' : ''
+            }`}
             onClick={() => setSheetModalOpen(true)}
           >
-            {state.spreadsheetId ? 'Google Sheet' : 'Connect Google Sheet'}
+            {!state.spreadsheetId
+              ? 'Connect Google Sheet'
+              : sheetNeedsAuth
+                ? 'Authorize Google Sheet'
+                : 'Google Sheet (Auto-Sync ON)'}
           </button>
           <button type="button" className="nav-btn logout" onClick={handleLogout}>
             Logout
           </button>
         </div>
       </div>
+
+      {sheetNeedsAuth ? (
+        <div
+          className="no-print"
+          style={{
+            background: '#fffbeb',
+            borderBottom: '1px solid #fcd34d',
+            color: '#92400e',
+            padding: '7px 14px',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: '12px',
+            fontSize: '12.5px',
+            fontWeight: 600,
+            flexWrap: 'wrap',
+          }}
+        >
+          <span>
+            Google Sheet &ldquo;{state.spreadsheetTitle || state.spreadsheetId}&rdquo; linked hai —
+            auto-save chalu karne ke liye ek baar Google authorize karein.
+          </span>
+          <button
+            type="button"
+            className="btn btn-success"
+            disabled={authorizingSheets}
+            style={{ padding: '5px 12px', fontSize: '12px' }}
+            onClick={() => {
+              void handleGoogleAuthorizeForSheets(true);
+            }}
+          >
+            {authorizingSheets ? 'Authorizing...' : 'Authorize & Sync Now'}
+          </button>
+        </div>
+      ) : null}
 
       {activeTab === 'data' ? (
         <InvoiceDataPage

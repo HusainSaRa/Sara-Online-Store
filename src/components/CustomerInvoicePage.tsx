@@ -248,14 +248,7 @@ export const CustomerInvoicePage: React.FC<CustomerInvoicePageProps> = ({
       <div className="invoice-sheet" id="invoice-sheet-print">
         <div className="inv-sidebar">
           <div className="sara-logo-circle">
-            {logoDataUrl ? (
-              <img src={logoDataUrl} alt="SARA Logo" />
-            ) : (
-              <>
-                <div className="sara-logo-s">S</div>
-                <div className="sara-logo-txt">sara</div>
-              </>
-            )}
+            <img src={logoDataUrl || '/assets/brand/sara-logo.png'} alt="SARA Logo" />
           </div>
           <div className="inv-company-name">SARA PLAZA</div>
           <div className="inv-company-sub">TRADING CO LLC</div>
@@ -301,41 +294,7 @@ export const CustomerInvoicePage: React.FC<CustomerInvoicePageProps> = ({
               <span className="inv-icon">▶</span>
             </div>
             <div className="qr-box">
-              {qrDataUrl ? (
-                <img src={qrDataUrl} alt="QR Code" />
-              ) : (
-                <svg viewBox="0 0 100 100" width="98" height="98">
-                  <rect width="100" height="100" fill="#fff" />
-                  <rect x="6" y="6" width="26" height="26" fill="none" stroke="#16a34a" strokeWidth="5" />
-                  <rect x="13" y="13" width="12" height="12" fill="#16a34a" />
-                  <rect x="68" y="6" width="26" height="26" fill="none" stroke="#16a34a" strokeWidth="5" />
-                  <rect x="75" y="13" width="12" height="12" fill="#16a34a" />
-                  <rect x="6" y="68" width="26" height="26" fill="none" stroke="#16a34a" strokeWidth="5" />
-                  <rect x="13" y="75" width="12" height="12" fill="#16a34a" />
-                  <rect x="40" y="8" width="6" height="14" fill="#16a34a" />
-                  <rect x="52" y="12" width="8" height="8" fill="#16a34a" />
-                  <rect x="8" y="42" width="14" height="6" fill="#16a34a" />
-                  <rect x="28" y="40" width="8" height="16" fill="#16a34a" />
-                  <rect x="64" y="42" width="12" height="6" fill="#16a34a" />
-                  <rect x="82" y="40" width="10" height="14" fill="#16a34a" />
-                  <rect x="42" y="66" width="12" height="10" fill="#16a34a" />
-                  <rect x="62" y="64" width="8" height="24" fill="#16a34a" />
-                  <rect x="76" y="74" width="16" height="8" fill="#16a34a" />
-                  <rect x="40" y="84" width="16" height="8" fill="#16a34a" />
-                  <circle cx="50" cy="50" r="11" fill="#fff" stroke="#16a34a" strokeWidth="2" />
-                  <rect
-                    x="45"
-                    y="45"
-                    width="10"
-                    height="10"
-                    rx="2"
-                    fill="none"
-                    stroke="#16a34a"
-                    strokeWidth="1.8"
-                  />
-                  <circle cx="50" cy="50" r="2" fill="#16a34a" />
-                </svg>
-              )}
+              <img src={qrDataUrl || '/assets/brand/sara-qr.jpg'} alt="QR Code" />
             </div>
           </div>
 

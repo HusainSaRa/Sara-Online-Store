@@ -56,7 +56,9 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLoginSuccess }) => {
     };
   }, []);
 
-  const activeWallpaper = serverWallpaper || localWallpaper;
+  const activeWallpaper =
+    serverWallpaper || localWallpaper || '/assets/brand/login-wallpaper.jpg';
+  const activeLogo = serverLogo || '/assets/brand/sara-logo.png';
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -122,17 +124,11 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLoginSuccess }) => {
 
       <div className="login-card">
         <div className="login-logo" style={{ overflow: 'hidden' }}>
-          {serverLogo ? (
-            <img
-              src={serverLogo}
-              alt="SARA Logo"
-              style={{ width: '100%', height: '100%', objectFit: 'cover' }}
-            />
-          ) : (
-            <>
-              S<span>SARA</span>
-            </>
-          )}
+          <img
+            src={activeLogo}
+            alt="SARA Logo"
+            style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+          />
         </div>
         <h2>SARA ONLINE STORE</h2>
         <p className="sub">
