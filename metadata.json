@@ -1,0 +1,6 @@
+{
+  "name": "SARA Online Store - Invoice & Reporting System",
+  "description": "Online real-time invoice management, tax invoice printing, and multi-tab reporting system with live multi-user sync and automatic Google Sheets saving.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
