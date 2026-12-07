@@ -190,7 +190,7 @@ export async function readInvoiceDataFromSheet(
   return parsedRows;
 }
 
-function buildAllTabPayloads(rows: InvoiceRow[]): Array<{ range: string; values: Array<Array<string | number>> }> {
+export function buildAllTabPayloads(rows: InvoiceRow[]): Array<{ range: string; values: Array<Array<string | number>> }> {
   // 1. Invoice Data
   const invoiceDataValues: Array<Array<string | number>> = [
     INVOICE_CSV_HEADERS,
