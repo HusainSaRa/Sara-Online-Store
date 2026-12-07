@@ -14,6 +14,16 @@ import {
 } from './lib/firebaseAuth';
 import { GoogleSheetsAuthError, syncAllDataAndReportsToSheet } from './lib/googleSheets';
 import type { InvoiceRow, MainTabKey } from './types/invoice';
+import type { SheetSyncStatus } from '../shared/sheetSyncStatus';
+
+const SHEET_STATUS_LABELS: Record<SheetSyncStatus, string> = {
+  preview: 'Google Sheet · Preview only',
+  'setup-required': 'Google Sheet · Setup required',
+  'waiting-for-entry': 'Google Sheet · Waiting for an entry',
+  pending: 'Google Sheet · Sync pending',
+  retrying: 'Google Sheet · Retrying',
+  synced: 'Google Sheet · Synced',
+};
 
 export default function App() {
   const [sessionToken, setSessionToken] = useState<string | null>(null);
@@ -59,10 +69,12 @@ export default function App() {
     updateConfig,
     markSheetSynced,
   } = useLiveWorkspace(sessionToken, showToast);
+  const { sheetSyncStatus } = state;
 
   const latestSyncRef = useRef({
     sessionToken,
     googleAccessToken,
+    sheetSyncStatus,
     spreadsheetId: state.spreadsheetId,
     version: state.version,
     lastSheetSyncedVersion: state.lastSheetSyncedVersion,
@@ -71,6 +83,7 @@ export default function App() {
   latestSyncRef.current = {
     sessionToken,
     googleAccessToken,
+    sheetSyncStatus,
     spreadsheetId: state.spreadsheetId,
     version: state.version,
     lastSheetSyncedVersion: state.lastSheetSyncedVersion,
@@ -81,7 +94,7 @@ export default function App() {
     async (overrideToken?: string, force = false) => {
       const snap = latestSyncRef.current;
       const token = overrideToken || snap.googleAccessToken || getAccessToken();
-      if (!snap.sessionToken || !snap.spreadsheetId || !token) return;
+      if (snap.sheetSyncStatus || !snap.sessionToken || !snap.spreadsheetId || !token) return;
       if (!force && (snap.version === 0 || snap.version <= snap.lastSheetSyncedVersion)) return;
 
       if (isSyncingSheetRef.current) {
@@ -153,7 +166,7 @@ export default function App() {
 
   // Automatic background Google Sheets save whenever workspace state changes
   useEffect(() => {
-    if (!sessionToken || !state.spreadsheetId) return;
+    if (sheetSyncStatus || !sessionToken || !state.spreadsheetId) return;
     if (state.version === 0 || state.version <= state.lastSheetSyncedVersion) return;
 
     const token = googleAccessToken || getAccessToken();
@@ -183,6 +196,7 @@ export default function App() {
     };
   }, [
     sessionToken,
+    sheetSyncStatus,
     googleAccessToken,
     state.spreadsheetId,
     state.version,
@@ -207,7 +221,7 @@ export default function App() {
     );
   }
 
-  const sheetNeedsAuth = Boolean(state.spreadsheetId && !googleAccessToken);
+  const sheetNeedsAuth = !sheetSyncStatus && Boolean(state.spreadsheetId && !googleAccessToken);
 
   return (
     <div className="app-shell">
@@ -240,24 +254,41 @@ export default function App() {
           >
             3. REPORTING
           </button>
-          <button
-            type="button"
-            className={`nav-btn sheets-btn ${
-              !state.spreadsheetId || sheetNeedsAuth ? 'needs-setup' : ''
-            }`}
-            onClick={() => setSheetModalOpen(true)}
-          >
-            {!state.spreadsheetId
-              ? 'Connect Google Sheet'
-              : sheetNeedsAuth
-                ? 'Authorize Google Sheet'
-                : 'Google Sheet (Auto-Sync ON)'}
-          </button>
+          {sheetSyncStatus ? (
+            <span
+              role="status"
+              className={`nav-btn sheets-btn sheet-sync-status ${
+                sheetSyncStatus === 'setup-required' || sheetSyncStatus === 'retrying' ? 'needs-setup' : ''
+              }`}
+            >
+              {SHEET_STATUS_LABELS[sheetSyncStatus]}
+            </span>
+          ) : state.version > 0 ? (
+            <button
+              type="button"
+              className={`nav-btn sheets-btn ${!state.spreadsheetId || sheetNeedsAuth ? 'needs-setup' : ''}`}
+              onClick={() => setSheetModalOpen(true)}
+            >
+              {!state.spreadsheetId
+                ? 'Connect Google Sheet'
+                : sheetNeedsAuth
+                  ? 'Authorize Google Sheet'
+                  : 'Google Sheet (Auto-Sync ON)'}
+            </button>
+          ) : null}
           <button type="button" className="nav-btn logout" onClick={handleLogout}>
             Logout
           </button>
         </div>
       </div>
+
+      {sheetSyncStatus === 'setup-required' || sheetSyncStatus === 'retrying' ? (
+        <div className="sheet-sync-notice no-print">
+          {sheetSyncStatus === 'setup-required'
+            ? 'Invoices are saved in the store. Google Sheet sync needs a one-time Apps Script setup.'
+            : 'Invoices are saved in the store. Google Sheet sync is pending and retries automatically.'}
+        </div>
+      ) : null}
 
       {sheetNeedsAuth ? (
         <div
@@ -329,7 +360,7 @@ export default function App() {
       ) : null}
 
       <GoogleSheetModal
-        open={sheetModalOpen}
+        open={!sheetSyncStatus && sheetModalOpen}
         onClose={() => setSheetModalOpen(false)}
         accessToken={googleAccessToken}
         spreadsheetId={state.spreadsheetId}

@@ -282,6 +282,18 @@ body {
   background: #b45309;
   border-color: #f59e0b;
 }
+.nav-btn.sheet-sync-status {
+  cursor: default;
+  transform: none;
+}
+.sheet-sync-notice {
+  padding: 7px 14px;
+  color: #92400e;
+  background: #fffbeb;
+  border-bottom: 1px solid #fcd34d;
+  font-size: 12.5px;
+  font-weight: 600;
+}
 .nav-btn.logout {
   background: #dc2626;
   border-color: #dc2626;

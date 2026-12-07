@@ -1,3 +1,5 @@
+import type { SheetSyncStatus } from '../../shared/sheetSyncStatus';
+
 export interface InvoiceRow {
   id: string;
   mobileNumber: string;
@@ -34,6 +36,7 @@ export interface WorkspaceState {
   spreadsheetId: string;
   spreadsheetTitle: string;
   lastSheetSyncedVersion: number;
+  sheetSyncStatus?: SheetSyncStatus;
   logoDataUrl: string;
   logoLocked: boolean;
   qrDataUrl: string;

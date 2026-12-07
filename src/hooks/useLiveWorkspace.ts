@@ -136,7 +136,14 @@ export function useLiveWorkspace(sessionToken: string | null, onToast: (msg: str
         const data = (await res.json()) as WorkspaceState & { unchanged?: boolean };
         if (cancelled) return;
         setHttpReady(true);
-        if (data.unchanged) return;
+        if (data.unchanged) {
+          commitLocalState((prev) =>
+            data.version === prev.version && data.sheetSyncStatus !== prev.sheetSyncStatus
+              ? { ...prev, sheetSyncStatus: data.sheetSyncStatus }
+              : prev
+          );
+          return;
+        }
         if (Array.isArray(data.rows)) {
           commitLocalState((prev) => {
             if (incremental && data.version < prev.version) return prev;
